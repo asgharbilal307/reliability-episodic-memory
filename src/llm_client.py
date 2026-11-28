@@ -227,19 +227,27 @@ class LLMClient:
                 + "\n".join(hints)
             )
 
-        system = (
+            system = (
             "You are an expert Python debugger. "
-            "You will be given a buggy Python function and a failing test. "
-            "Return ONLY the corrected function — no explanation, "
-            "no markdown, no backticks, just the raw Python code."
+            "You will be given buggy Python code and tests. "
+            "Your job is to produce a complete, corrected, executable "
+            "version of the entire code, not just the function. "
+            "Preserve all necessary global variables, imports, "
+            "initializations, and supporting code. "
+            "Fix the bugs while ensuring that the provided tests pass. "
+            "Do not omit any code required for execution. "
+            "Return ONLY raw Python code, without explanations, "
+            "markdown, or code fences."
         )
 
         user = (
-            f"Buggy function:\n{buggy_code}"
-            f"\n\nFailing test:\n{test_code}"
+            f"Original buggy code:\n{buggy_code}"
+            f"\n\nTests that the corrected code must pass:\n{test_code}"
             f"{memory_block}"
-            f"\n\nReturn the corrected function only."
+            f"\n\nReturn the complete corrected Python code."
         )
+
+        return self._call(system, user, max_tokens=600)
 
         return self._call(system, user, max_tokens=400)
 
