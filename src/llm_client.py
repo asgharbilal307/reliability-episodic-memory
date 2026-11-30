@@ -1,16 +1,3 @@
-"""
-llm_client.py
-
-Supports:
-1. Groq API backend with primary/fallback models.
-2. Local Qwen2.5 3B backend using llama.cpp.
-
-All LLM calls:
-- Task attempt
-- Reflection
-- Confidence estimation
-"""
-
 import os
 import re
 import time
@@ -78,7 +65,12 @@ class LLMClient:
                 f"Unsupported backend: {backend}"
             )
 
-    def _call(self, system: str, user: str, max_tokens: int = 512) -> str:
+    def _call(
+        self,
+        system: str,
+        user: str,
+        max_tokens: int = 512
+    ) -> str:
 
         messages = [
             {"role": "system", "content": system},
@@ -100,7 +92,9 @@ class LLMClient:
             content = response["choices"][0]["message"]["content"]
 
             if not content or not content.strip():
-                raise ValueError("Empty response from local model.")
+                raise ValueError(
+                    "Empty response from local model."
+                )
 
             return content.strip()
 
@@ -227,7 +221,11 @@ class LLMClient:
                 + "\n".join(hints)
             )
 
-            system = (
+        # IMPORTANT:
+        # System and user prompts must be outside if memories.
+        # This ensures Baseline A also receives the same instructions.
+
+        system = (
             "You are an expert Python debugger. "
             "You will be given buggy Python code and tests. "
             "Your job is to produce a complete, corrected, executable "
@@ -236,6 +234,7 @@ class LLMClient:
             "initializations, and supporting code. "
             "Fix the bugs while ensuring that the provided tests pass. "
             "Do not omit any code required for execution. "
+            "Do not include the tests in your returned solution. "
             "Return ONLY raw Python code, without explanations, "
             "markdown, or code fences."
         )
@@ -244,12 +243,11 @@ class LLMClient:
             f"Original buggy code:\n{buggy_code}"
             f"\n\nTests that the corrected code must pass:\n{test_code}"
             f"{memory_block}"
-            f"\n\nReturn the complete corrected Python code."
+            f"\n\nReturn the complete corrected Python solution only. "
+            "Do not repeat the test assertions."
         )
 
         return self._call(system, user, max_tokens=600)
-
-        return self._call(system, user, max_tokens=400)
 
     # --------------------------------------------------
     # REFLECTION
