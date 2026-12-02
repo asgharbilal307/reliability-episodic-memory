@@ -23,3 +23,6 @@ pytest>=8.2.0
 # Notebook
 jupyter>=1.0.0
 nbformat>=5.10.0
+
+# Web frontend
+streamlit>=1.32.0
