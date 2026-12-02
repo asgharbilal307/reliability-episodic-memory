@@ -1,6 +1,7 @@
 """
 run_ablation.py
-Factorial ablation study — memory banks start EMPTY.
+Factorial ablation of Equation 1, same warm-up/eval protocol and seeds as
+run_experiment.py. Each variant gets its own empty memory bank.
 
 Variants:
   sim_only:  alpha=1.0, beta=0.0, gamma=0.0, delta=0.0
@@ -9,122 +10,87 @@ Variants:
   full:      alpha=0.4, beta=0.3, gamma=0.2, delta=0.1
 
 Usage:
-    python src/run_ablation.py --backend api --api_key YOUR_GROQ_KEY
-    python src/run_ablation.py --backend api --api_key YOUR_GROQ_KEY --episodes 20
+    python src/run_ablation.py
+    python src/run_ablation.py --seeds 0 --max_eval 20 --max_warmup 20
 """
 
 import argparse
 import json
 import os
-import random
+import shutil
 import sys
-import time
-from dataclasses import asdict
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from agents import OurAgent
-from llm_client import LLMClient
-from memory_store import MemoryStore
-
-PROBLEMS_FILE = os.path.join(
-    os.path.dirname(__file__), "..", "data", "processed", "problems_clean.json"
-)
-RESULTS_DIR = os.path.join(os.path.dirname(__file__), "..", "results")
-DEFAULT_MODEL_PATH = os.path.expanduser(
-    "~/models/qwen2.5-3b/qwen2.5-3b-instruct-q4_k_m.gguf"
-)
+from agents import OurAgent  # noqa: E402
+from experiment_common import (RESULTS_DIR, add_llm_args, load_split, make_llm,  # noqa: E402
+                               run_agent, save_json, summarise)
+from memory_store import MemoryStore  # noqa: E402
 
 ABLATION_VARIANTS = [
-    {"name": "sim_only",  "alpha": 1.0, "beta": 0.0, "gamma": 0.0, "delta": 0.0},
-    {"name": "sim_sr",    "alpha": 0.5, "beta": 0.5, "gamma": 0.0, "delta": 0.0},
-    {"name": "sim_sr_r",  "alpha": 0.4, "beta": 0.4, "gamma": 0.2, "delta": 0.0},
-    {"name": "full",      "alpha": 0.4, "beta": 0.3, "gamma": 0.2, "delta": 0.1},
+    {"name": "sim_only", "alpha": 1.0, "beta": 0.0, "gamma": 0.0, "delta": 0.0},
+    {"name": "sim_sr",   "alpha": 0.5, "beta": 0.5, "gamma": 0.0, "delta": 0.0},
+    {"name": "sim_sr_r", "alpha": 0.4, "beta": 0.4, "gamma": 0.2, "delta": 0.0},
+    {"name": "full",     "alpha": 0.4, "beta": 0.3, "gamma": 0.2, "delta": 0.1},
 ]
 
 
-def load_problems(path: str, n: int) -> list[dict]:
-    with open(path) as f:
-        problems = json.load(f)
-    random.seed(42)
-    random.shuffle(problems)
-    return problems[:n]
-
-
-def run_variant(variant: dict, llm: LLMClient, problems: list[dict]) -> list[dict]:
-    name = variant["name"]
-    mem  = MemoryStore()             # NO synthetic seeding
-    agent = OurAgent(
-        llm=llm, memory=mem,
-        alpha=variant["alpha"], beta=variant["beta"],
-        gamma=variant["gamma"], delta=variant["delta"],
-    )
+def run_seed(seed, args, llm, seed_dir):
+    warm, ev = load_split(seed, args.warmup_frac, args.include_controls,
+                          args.max_warmup, args.max_eval)
+    print(f"\n### Seed {seed}: {len(warm)} warm-up, {len(ev)} eval problems")
     logs = []
-    total = len(problems)
-    for i, problem in enumerate(problems):
-        print(f"  [{name}] Episode {i+1}/{total} — {problem['task_id']}", end=" ")
-        try:
-            log = agent.run_episode(episode_id=i+1, problem=problem)
-            status = "OK" if log.success else "FAIL"
-            print(f"→ {status}")
-            d = asdict(log)
-            d["ablation_variant"] = name
-            d["ablation_weights"] = {
-                "alpha": variant["alpha"], "beta": variant["beta"],
-                "gamma": variant["gamma"], "delta": variant["delta"],
-            }
-            logs.append(d)
-        except Exception as e:
-            print(f"→ ERROR: {e}")
-            logs.append({
-                "episode_id": i+1,
-                "task_id": problem["task_id"],
-                "bug_category": problem["bug_category"],
-                "agent_name": name,
-                "success": False,
-                "error": str(e),
-                "ablation_variant": name,
-                "ablation_weights": variant,
-            })
-        time.sleep(0.3)
+    partial = os.path.join(seed_dir, "ablation_logs.partial.json")
+    try:
+        for v in ABLATION_VARIANTS:
+            weights = {k: v[k] for k in ("alpha", "beta", "gamma", "delta")}
+            mem = MemoryStore()
+            agent = OurAgent(llm, memory=mem, top_k=args.top_k, **weights)
+            agent.name = f"ablation_{v['name']}"
+            vlogs = run_agent(agent, warm, "warmup", seed)
+            vlogs += run_agent(agent, ev, "eval", seed, episode_offset=len(warm))
+            for l in vlogs:
+                l["ablation_variant"] = v["name"]
+                l["ablation_weights"] = weights
+            logs += vlogs
+            save_json(logs, partial)
+            save_json(mem.export(), os.path.join(seed_dir, f"memory_bank_{agent.name}.json"))
+    except Exception:
+        save_json(logs, partial)
+        print(f"\n[ABORTED] seed {seed}; partial logs in {partial}. Re-run to redo this seed.")
+        raise
+    save_json(logs, os.path.join(seed_dir, "ablation_logs.json"))
+    if os.path.exists(partial):
+        os.remove(partial)
+    summarise(logs, f"Ablation seed {seed} — evaluation phase")
     return logs
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backend", choices=["local","api"], default="api")
-    parser.add_argument("--api_key", default=None)
-    parser.add_argument("--model_path", default=DEFAULT_MODEL_PATH)
-    parser.add_argument("--episodes", type=int, default=80)
+    add_llm_args(parser)
     args = parser.parse_args()
 
-    if not 1 <= args.episodes <= 80:
-        parser.error("--episodes must be between 1 and 80.")
-
-    os.makedirs(RESULTS_DIR, exist_ok=True)
-
-    print("\nInitializing LLM...")
-    llm = LLMClient(backend=args.backend, api_key=args.api_key, model_path=args.model_path)
-
-    problems = load_problems(PROBLEMS_FILE, args.episodes)
-    print(f"\nAblation — {len(ABLATION_VARIANTS)} variants x {len(problems)} episodes")
-    print("Memory banks start EMPTY.")
-    print("=" * 60)
+    run_name = args.run_name or (args.model if args.backend == "api" else args.backend).replace("/", "_")
+    run_dir = os.path.join(RESULTS_DIR, run_name, "ablation")
+    os.makedirs(run_dir, exist_ok=True)
+    llm = make_llm(args)
 
     all_logs = []
-    for variant in ABLATION_VARIANTS:
-        print(f"\nVariant: {variant['name']} — weights: alpha={variant['alpha']} "
-              f"beta={variant['beta']} gamma={variant['gamma']} delta={variant['delta']}")
-        logs = run_variant(variant, llm, problems)
-        all_logs.extend(logs)
-        successes = sum(1 for l in logs if l.get("success"))
-        print(f"  → {successes}/{len(logs)} = {successes/len(logs):.1%}")
+    for seed in args.seeds:
+        seed_dir = os.path.join(run_dir, f"seed_{seed}")
+        done = os.path.join(seed_dir, "ablation_logs.json")
+        if os.path.exists(done):
+            with open(done) as f:
+                all_logs += json.load(f)
+            continue
+        all_logs += run_seed(seed, args, llm, seed_dir)
 
-    out_path = os.path.join(RESULTS_DIR, "ablation_logs.json")
-    with open(out_path, "w") as f:
-        json.dump(all_logs, f, indent=2)
-    print(f"\nSaved {len(all_logs)} ablation logs to {out_path}")
-    print("Run notebooks/04_results.ipynb for ablation bar charts.")
+    combined = os.path.join(run_dir, "ablation_logs.json")
+    save_json(all_logs, combined)
+    shutil.copyfile(combined, os.path.join(RESULTS_DIR, "ablation_logs.json"))
+    summarise(all_logs, f"ABLATION — ALL SEEDS {args.seeds}")
+    print(f"Analyse with:  python src/analysis.py {os.path.dirname(run_dir)}")
 
 
 if __name__ == "__main__":
