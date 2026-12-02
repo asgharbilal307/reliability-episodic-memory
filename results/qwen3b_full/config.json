@@ -1,0 +1,18 @@
+{
+  "backend": "local",
+  "api_key": null,
+  "model": "llama-3.1-8b-instant",
+  "fallback_model": null,
+  "model_path": "/home/bilal-asghar/models/qwen2.5-3b/qwen2.5-3b-instruct-q4_k_m.gguf",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "warmup_frac": 0.5,
+  "max_eval": null,
+  "max_warmup": null,
+  "include_controls": false,
+  "top_k": 3,
+  "run_name": "qwen3b_full"
+}

@@ -1,0 +1,248 @@
+{
+  "main": {
+    "seeds": [
+      0
+    ],
+    "models": [
+      "qwen2.5-3b-instruct-q4_k_m.gguf"
+    ],
+    "success": {
+      "Baseline_A_NoMemory": {
+        "n": 20,
+        "rate": 0.55,
+        "ci": [
+          0.35,
+          0.75
+        ],
+        "per_seed": [
+          0.55
+        ]
+      },
+      "Baseline_B_SimilarityOnly": {
+        "n": 20,
+        "rate": 0.85,
+        "ci": [
+          0.7,
+          1.0
+        ],
+        "per_seed": [
+          0.85
+        ]
+      },
+      "Ours_ReliabilityAware": {
+        "n": 20,
+        "rate": 0.75,
+        "ci": [
+          0.55,
+          0.9
+        ],
+        "per_seed": [
+          0.75
+        ]
+      }
+    },
+    "paired": {
+      "Ours vs A": {
+        "n": 20,
+        "diff": 0.2,
+        "ci": [
+          0.0,
+          0.4
+        ],
+        "x_only": 5,
+        "y_only": 1,
+        "p_mcnemar": 0.21875
+      },
+      "Ours vs B": {
+        "n": 20,
+        "diff": -0.1,
+        "ci": [
+          -0.25,
+          0.0
+        ],
+        "x_only": 0,
+        "y_only": 2,
+        "p_mcnemar": 0.5
+      },
+      "B vs A": {
+        "n": 20,
+        "diff": 0.3,
+        "ci": [
+          0.1,
+          0.5
+        ],
+        "x_only": 6,
+        "y_only": 0,
+        "p_mcnemar": 0.03125
+      }
+    },
+    "per_category": {
+      "Baseline_A_NoMemory": {
+        "off_by_one": [
+          0.5,
+          8
+        ],
+        "type_error": [
+          0.8333333333333334,
+          6
+        ],
+        "scope_error": [
+          0.5,
+          2
+        ],
+        "logic_error": [
+          0.25,
+          4
+        ]
+      },
+      "Baseline_B_SimilarityOnly": {
+        "off_by_one": [
+          0.875,
+          8
+        ],
+        "type_error": [
+          1.0,
+          6
+        ],
+        "scope_error": [
+          1.0,
+          2
+        ],
+        "logic_error": [
+          0.5,
+          4
+        ]
+      },
+      "Ours_ReliabilityAware": {
+        "off_by_one": [
+          0.875,
+          8
+        ],
+        "type_error": [
+          0.8333333333333334,
+          6
+        ],
+        "scope_error": [
+          1.0,
+          2
+        ],
+        "logic_error": [
+          0.25,
+          4
+        ]
+      }
+    },
+    "gap": {
+      "episodes": 20,
+      "differ": 7,
+      "rate": 0.35,
+      "success_when_differ": 0.8571428571428571,
+      "success_when_same": 0.6923076923076923
+    },
+    "retrieval": {
+      "Baseline_B_SimilarityOnly": {
+        "retrieved": 60,
+        "false_memory_rate": 0.0,
+        "n_with_evidence": 22,
+        "precision_from_success": 0.8333333333333334,
+        "distinct_memories": 29
+      },
+      "Ours_ReliabilityAware": {
+        "retrieved": 60,
+        "false_memory_rate": 0.0,
+        "n_with_evidence": 24,
+        "precision_from_success": 0.8,
+        "distinct_memories": 26
+      }
+    },
+    "calibration": {
+      "Baseline_B_SimilarityOnly": {
+        "n_events": 114,
+        "ece": 0.03245614035087717,
+        "spearman": 0.07932312055730127,
+        "bins": [
+          [
+            7,
+            15,
+            0.6999999999999998,
+            0.6666666666666666
+          ],
+          [
+            8,
+            99,
+            0.7999999999999999,
+            0.7676767676767676
+          ]
+        ],
+        "mean_conf": 0.7868421052631579,
+        "mean_outcome": 0.7543859649122807
+      },
+      "Ours_ReliabilityAware": {
+        "n_events": 114,
+        "ece": 0.0859649122807016,
+        "spearman": 0.10658960801980238,
+        "bins": [
+          [
+            7,
+            14,
+            0.7,
+            0.5714285714285714
+          ],
+          [
+            8,
+            100,
+            0.7999999999999998,
+            0.72
+          ]
+        ],
+        "mean_conf": 0.7877192982456142,
+        "mean_outcome": 0.7017543859649122
+      }
+    },
+    "learning": {
+      "Baseline_A_NoMemory": {
+        "slope": 0.09999999999999998,
+        "p": 0.0,
+        "curve": [
+          [
+            1,
+            2
+          ],
+          [
+            0.5,
+            0.6
+          ]
+        ]
+      },
+      "Baseline_B_SimilarityOnly": {
+        "slope": -0.09999999999999998,
+        "p": 0.0,
+        "curve": [
+          [
+            1,
+            2
+          ],
+          [
+            0.9,
+            0.8
+          ]
+        ]
+      },
+      "Ours_ReliabilityAware": {
+        "slope": 0.10000000000000009,
+        "p": 0.0,
+        "curve": [
+          [
+            1,
+            2
+          ],
+          [
+            0.7,
+            0.8
+          ]
+        ]
+      }
+    }
+  },
+  "ablation": null
+}

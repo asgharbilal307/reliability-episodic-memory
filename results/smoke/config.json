@@ -1,0 +1,16 @@
+{
+  "backend": "mock",
+  "api_key": null,
+  "model": "llama-3.1-8b-instant",
+  "fallback_model": null,
+  "model_path": "/home/bilal-asghar/models/qwen2.5-3b/qwen2.5-3b-instruct-q4_k_m.gguf",
+  "seeds": [
+    0
+  ],
+  "warmup_frac": 0.5,
+  "max_eval": 15,
+  "max_warmup": 15,
+  "include_controls": false,
+  "top_k": 3,
+  "run_name": "smoke"
+}
