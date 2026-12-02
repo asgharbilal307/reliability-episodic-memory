@@ -19,8 +19,10 @@ Changes vs. the first version
 import os
 import re
 import time
+import json
+from urllib import request, error
 
-DEFAULT_API_MODEL = "llama-3.1-8b-instant"
+DEFAULT_API_MODEL = "openai/gpt-oss-120b"
 
 MAX_RETRIES = 6
 BASE_WAIT = 10
@@ -53,16 +55,28 @@ class LLMClient:
         model=DEFAULT_API_MODEL,
         fallback_model=None,
         model_path=DEFAULT_LOCAL_MODEL,
+        ollama_url="http://localhost:11434",
     ):
         self.backend = backend
         self.model = model
         self.fallback_model = fallback_model
         self.client = None
         self.local_model = None
+        self.ollama_url = ollama_url.rstrip("/")
         self.last_model = None
         self.n_calls = 0
 
-        if backend == "api":
+        if backend == "ollama":
+            self.model = model or "qwen3:4b"
+            try:
+                request.urlopen(f"{self.ollama_url}/api/tags", timeout=5).close()
+            except error.URLError as exc:
+                raise RuntimeError(
+                    f"Cannot reach Ollama at {self.ollama_url}: {exc.reason}"
+                ) from exc
+            print(f"[LLM] Ollama backend, model={self.model}")
+
+        elif backend == "api":
             api_key = api_key or os.environ.get("GROQ_API_KEY")
             if not api_key:
                 raise ValueError("Groq API key required (--api_key or GROQ_API_KEY).")
@@ -88,6 +102,34 @@ class LLMClient:
         messages = [{"role": "system", "content": system},
                     {"role": "user", "content": user}]
         self.n_calls += 1
+
+        if self.backend == "ollama":
+            payload = json.dumps({
+                "model": self.model,
+                "messages": messages,
+                "stream": False,
+                "options": {"temperature": 0.0, "num_predict": max_tokens},
+            }).encode("utf-8")
+            req = request.Request(
+                f"{self.ollama_url}/api/chat",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with request.urlopen(req, timeout=300) as response:
+                    data = json.loads(response.read().decode("utf-8"))
+            except error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")
+                raise RuntimeError(f"Ollama request failed ({exc.code}): {detail}") from exc
+            except error.URLError as exc:
+                raise RuntimeError(f"Cannot reach Ollama: {exc.reason}") from exc
+
+            content = _strip_think(data.get("message", {}).get("content", "") or "")
+            if not content:
+                raise ValueError("Empty response from Ollama.")
+            self.last_model = self.model
+            return content
 
         if self.backend == "local":
             response = self.local_model.create_chat_completion(
